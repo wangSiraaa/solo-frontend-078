@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>县域配电抢修台 · 双页离线录单</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">⚡</span>
+      <div>
+        <h1>县域配电抢修台</h1>
+        <p class="sub">双页离线录单 · 断网留存 · 复连收敛</p>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="功能">
+      <button class="tab active" data-view="home" role="tab" aria-selected="true">当日抢修表</button>
+      <button class="tab" data-view="ticket" role="tab">抢修录单</button>
+      <button class="tab" data-view="requisition" role="tab">物资领用</button>
+      <button class="tab" data-view="verify" role="tab">双页验证台</button>
+    </nav>
+    <div class="net" id="net-indicator" title="网络状态">
+      <span class="dot" id="net-dot"></span>
+      <span id="net-text">在线</span>
+    </div>
+  </header>
+
+  <main id="app">
+    <!-- 首页：只呈现当日台区抢修表 -->
+    <section class="view active" id="view-home">
+      <div class="view-head">
+        <h2>当日台区抢修表 <small id="home-date"></small></h2>
+        <div class="head-actions">
+          <button class="btn ghost" id="open-drawer">离线草稿抽屉</button>
+          <button class="btn" id="refresh-home">刷新</button>
+        </div>
+      </div>
+      <div class="metrics-strip" id="home-metrics"></div>
+      <div class="table-wrap">
+        <table class="data-table" id="today-table">
+          <thead>
+            <tr>
+              <th>台区</th><th>变电站</th><th>乡镇</th><th>配变</th>
+              <th>紧急级别</th><th>状态</th><th>上报时间</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="hint">首页冷载仅拉取当日台区表；草稿抽屉按需异步拉取同步合并包。</p>
+    </section>
+
+    <!-- 抢修录单 -->
+    <section class="view" id="view-ticket">
+      <div class="view-head">
+        <h2>抢修录单</h2>
+        <div class="head-actions">
+          <label class="field-inline">
+            <span>工单标识</span>
+            <input id="ticket-key-input" value="TICKET-DEMO-001" spellcheck="false" />
+          </label>
+          <label class="field-inline">
+            <span>协同策略</span>
+            <select id="strategy-select">
+              <option value="leader">选主互斥排空（省发包）</option>
+              <option value="optimistic">双页乐观直发（低停顿）</option>
+            </select>
+          </label>
+          <button class="btn ghost" id="reload-ticket">载入/重连</button>
+          <button class="btn" id="sync-now">立即补传</button>
+        </div>
+      </div>
+
+      <div class="ticket-grid">
+        <div class="card">
+          <h3>故障与台区</h3>
+          <div class="form-row">
+            <label>台区
+              <select id="station-select"></select>
+            </label>
+            <label>紧急级别
+              <select id="urgency-select"></select>
+            </label>
+          </div>
+          <div class="form-row">
+            <label>指派班组
+              <input id="assignee-input" placeholder="如：青石抢修一班" />
+            </label>
+            <label>故障描述
+              <input id="description-input" placeholder="如：跌落式熔断器熔断" />
+            </label>
+          </div>
+          <div class="station-detail" id="station-detail"></div>
+        </div>
+
+        <div class="card">
+          <h3>备件领用单 <small>（物资）</small></h3>
+          <div class="part-picker">
+            <select id="part-kind-filter"></select>
+            <select id="part-select"></select>
+            <input id="part-qty" type="number" min="1" value="1" />
+            <button class="btn small" id="add-part">追加备件</button>
+          </div>
+          <ul class="part-list" id="part-list"></ul>
+        </div>
+      </div>
+
+      <div class="sync-panel">
+        <div class="sync-status">
+          <div><span class="k">本地待发</span><span class="v" id="pending-count">0</span></div>
+          <div><span class="k">权威版本</span><span class="v" id="server-version">v0</span></div>
+          <div><span class="k">工单号</span><span class="v mono" id="order-id">—</span></div>
+          <div><span class="k">可定版</span><span class="v" id="finalizable">否</span></div>
+          <div><span class="k">角色</span><span class="v" id="leader-role">—</span></div>
+        </div>
+        <div class="sync-log" id="sync-log" aria-live="polite"></div>
+      </div>
+
+      <div class="view-foot">
+        <button class="btn danger" id="demo-naive">演示：无协同双页并发提交</button>
+        <button class="btn" id="go-requisition">去开领料单 →</button>
+      </div>
+    </section>
+
+    <!-- 物资领用 -->
+    <section class="view" id="view-requisition">
+      <div class="view-head">
+        <h2>物资领用端</h2>
+        <div class="head-actions">
+          <label class="field-inline">
+            <span>工单标识</span>
+            <input id="req-ticket-key" value="TICKET-DEMO-001" spellcheck="false" />
+          </label>
+          <button class="btn ghost" id="load-req-ticket">读取定版工单</button>
+        </div>
+      </div>
+
+      <div class="ticket-grid">
+        <div class="card">
+          <h3>定版工单</h3>
+          <div class="kv-grid" id="req-order-info"></div>
+          <div class="req-controls">
+            <label class="field-inline">
+              <span>按版本开具</span>
+              <input id="req-version" type="number" min="0" value="0" />
+            </label>
+            <button class="btn" id="create-req">开具领料单</button>
+          </div>
+          <div class="req-result" id="req-result"></div>
+        </div>
+        <div class="card">
+          <h3>裁定与库存</h3>
+          <div class="ctl-row">
+            <label class="switch">
+              <input type="checkbox" id="county-toggle" checked />
+              <span>县域抢修令有效</span>
+            </label>
+            <label class="switch">
+              <input type="checkbox" id="station-toggle" checked />
+              <span>本台区抢修令有效</span>
+            </label>
+          </div>
+          <div class="stock-list" id="req-stock-list"></div>
+        </div>
+      </div>
+
+      <h3 class="section-title">既往领料单（锁死不可改）</h3>
+      <div class="table-wrap">
+        <table class="data-table" id="req-history">
+          <thead>
+            <tr><th>领料单号</th><th>工单</th><th>版本</th><th>台区</th><th>出库分库</th><th>备件组</th><th>开单时间</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 双页验证台 -->
+    <section class="view" id="view-verify">
+      <div class="view-head">
+        <h2>双页验证台</h2>
+        <p class="hint">在「抢修录单」页开两个浏览器页签指向同一工单，即可复现与验证。</p>
+      </div>
+      <div class="ticket-grid">
+        <div class="card">
+          <h3>本地实时状态</h3>
+          <div class="kv-grid" id="verify-local"></div>
+        </div>
+        <div class="card">
+          <h3>服务端权威状态</h3>
+          <div class="kv-grid" id="verify-server"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 离线草稿抽屉 -->
+  <div class="drawer-scrim" id="drawer-scrim" hidden></div>
+  <aside class="drawer" id="drawer" hidden aria-label="离线草稿抽屉">
+    <div class="drawer-head">
+      <h2>离线草稿抽屉</h2>
+      <button class="btn ghost" id="close-drawer">关闭</button>
+    </div>
+    <p class="hint">打开时才异步拉取同步合并包；此前的首页冷载不包含该包。</p>
+    <div class="drawer-meta" id="drawer-meta"></div>
+    <ul class="draft-list" id="draft-list"></ul>
+  </aside>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="/src/client/app.js"></script>
+</body>
+</html>

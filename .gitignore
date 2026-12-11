@@ -1,0 +1,14 @@
+# 依赖与构建产物不入库
+node_modules/
+dist/
+build/
+out/
+.cache/
+coverage/
+*.log
+.DS_Store
+.env
+.env.local
+# 测试运行时产生的临时文件
+test-results/
+playwright-report/

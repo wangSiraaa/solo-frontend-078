@@ -1,0 +1,16 @@
+{
+  "name": "county-repair-offline-console",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "县域配电抢修双页离线录单台 + 物资领用端（零依赖，无构建产物）",
+  "scripts": {
+    "start": "node src/server/server.js",
+    "dev": "node src/server/server.js",
+    "test": "node --test test/server.test.mjs",
+    "test:e2e": "node test/run-e2e.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
